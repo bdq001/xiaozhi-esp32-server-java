@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  镜像构建用的 Maven settings：Maven Central 走阿里云镜像。
+  国内直连 repo.maven.apache.org 慢且经常卡在连接超时，统一走镜像后 go-offline 从十几分钟降到一两分钟。
+  只镜像 central；pom 里的 project-local(file:) 等其他仓库不受影响。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>aliyun-central</id>
+      <name>Aliyun Maven Mirror (mirror of central)</name>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven.aliyun.com/repository/public</url>
+    </mirror>
+  </mirrors>
+</settings>

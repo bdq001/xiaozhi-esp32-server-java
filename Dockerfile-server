@@ -36,6 +36,7 @@ COPY xiaozhi-dialogue/pom.xml ./xiaozhi-dialogue/
 COPY xiaozhi-server/pom.xml  ./xiaozhi-server/
 
 # 预下载依赖（单独一层，源码变更时不重复下载）
+COPY scripts/maven-settings.xml /root/.m2/settings.xml
 RUN mvn -Dmaven.repo.local=/root/.m2/repository dependency:go-offline -DexcludeGroupIds=com.xiaozhi || true
 
 # 复制所有模块源代码
