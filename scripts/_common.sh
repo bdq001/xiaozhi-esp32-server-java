@@ -105,13 +105,42 @@ detect_platform() {
 # ============================================================
 # 下载辅助函数（优先 curl，fallback wget）
 # ============================================================
+# GitHub 下载镜像：github.com / raw.githubusercontent.com 直连不稳定时走镜像前缀。
+# 默认 https://gh-proxy.com/；设为 none 关闭，或改成其他镜像（如 https://ghproxy.net/）。
+GITHUB_MIRROR="${GITHUB_MIRROR:-https://gh-proxy.com/}"
+
 download_file() {
     local url="$1"
     local output="$2"
+    local -a urls=("$url")
+    if [ "$GITHUB_MIRROR" != "none" ] && [ -n "$GITHUB_MIRROR" ]; then
+        case "$url" in
+            https://github.com/*|https://raw.githubusercontent.com/*)
+                urls=("${GITHUB_MIRROR%/}/$url" "$url") ;;
+        esac
+    fi
+
+    local u
     if command -v curl &>/dev/null; then
-        curl -f -L -C - --progress-bar -o "$output" "$url"
+        for u in "${urls[@]}"; do
+            rm -f "$output"
+            if curl -f -L -C - --connect-timeout 15 --retry 2 --retry-delay 2 --progress-bar -o "$output" "$u"; then
+                return 0
+            fi
+            warn "下载失败，换下一个源重试: $u"
+        done
+        error "下载失败: $url"
+        return 1
     elif command -v wget &>/dev/null; then
-        wget -c "$url" -O "$output"
+        for u in "${urls[@]}"; do
+            rm -f "$output"
+            if wget -c "$u" -O "$output"; then
+                return 0
+            fi
+            warn "下载失败，换下一个源重试: $u"
+        done
+        error "下载失败: $url"
+        return 1
     else
         error "需要 wget 或 curl，请先安装其中之一"
         exit 1
