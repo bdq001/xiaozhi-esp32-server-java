@@ -26,19 +26,19 @@
 
 ### 2.1 可复用的已有设施
 
-| 资产 | 位置 | 现状 |
-|---|---|---|
-| 音乐上传接口 | `POST /api/file/music`（`MusicController`） | 已实现，权限 `system:file:api:upload`，审计日志；`MusicFileService.save` 按文件头校验 mp3、≤50MB，落盘到 `RuntimePathConfig.resolveMusicDir()` = `uploads/music` |
-| 存储卷共享 | `docker-compose.yml` | `server` 和 `dialogue` 都挂载 `uploads_data:/app/uploads`，server 上传/下载的文件 dialogue 可直接读 |
-| 播放通道 | `Player` / `ScheduledPlayer` | 通用 `play(Flux<Speech>, ReplyTag)`；内部 `fluxQueue` 先进先出排队；非回复帧（tag=null）不写回复录音，只喂 AEC 参考；`play()` 返回 `CompletableFuture<PlaybackResult>` 在最后一帧处理完时完成（发送线程上回调） |
-| mp3 → PCM | `AudioUtils.readAsPcmChunks` | JLayer 纯 Java 解码 mp3，下混单声道、重采样到 16kHz/16bit，切成 1920 字节（60ms）块，无 ffmpeg 依赖 |
-| 帧文本/歌词显示通道 | `ScheduledPlayer.sendSpeech` | 第 1 帧带 `Speech.text` 时下发 `tts sentence_start` 报文，再发音频帧 |
-| 打断与回声 | `DialogueService.onSttPartialText` / `resolveBargeIn` / `abortDialogue`、`Player.recentlySpoke` | partial 到达时 `player.pause(5s)`；终稿后用“最近下发过的句子”做回声比对，再判附和/是否对设备说话；确认打断后 `abortDialogue(BARGE_IN)` → 合成器 cancel + 截断历史 + `player.abort()`（下发 tts stop） |
-| 事件 | `ChatAbortedEvent`、`ChatSessionClosedEvent`、`TtsPlaybackCompletedEvent` | 中止/关闭会话时发布，可用于清理音乐状态 |
-| 工具框架 | `ToolsGlobalRegistry.GlobalFunction` + `SystemToolRegistrar` | `@Component` 即自动注册为系统全局工具，角色可经 `McpToolExcludeService` 按角色/全局启停；`returnDirect=true` 的结果直接播报不再问 LLM |
-| 权限/菜单机制 | Flyway 迁移（当前最新 V91）+ `sys_permission`/`sys_auth_role_permission`，前端 `web/src/router` + `AppSidebar` + `useMenu` | 新增权限菜单照 V5 的写法：插菜单+API 子权限并授予管理员角色（roleId=1） |
-| Web 构建部署 | `Dockerfile-web`（`npm run build-only` → nginx `/usr/share/nginx/html`） | 本机有 Node 24/npm 11，可本地构建 `dist` 后 `docker cp` 进 `xiaozhi-web` 容器 |
-| 旧音乐代码（已注释停用） | `LocalMusicPlayer`、`PlayListGetter`、`PlayMusicFunction`、`MusicPlayer` | 见 2.2，不直接放开 |
+| 资产           | 位置                                                                                                              | 现状                                                                                                                                                          |
+| ------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 音乐上传接口       | `POST /api/file/music`（`MusicController`）                                                                       | 已实现，权限 `system:file:api:upload`，审计日志；`MusicFileService.save` 按文件头校验 mp3、≤50MB，落盘到 `RuntimePathConfig.resolveMusicDir()` = `uploads/music`                   |
+| 存储卷共享        | `docker-compose.yml`                                                                                            | `server` 和 `dialogue` 都挂载 `uploads_data:/app/uploads`，server 上传/下载的文件 dialogue 可直接读                                                                         |
+| 播放通道         | `Player` / `ScheduledPlayer`                                                                                    | 通用 `play(Flux<Speech>, ReplyTag)`；内部 `fluxQueue` 先进先出排队；非回复帧（tag=null）不写回复录音，只喂 AEC 参考；`play()` 返回 `CompletableFuture<PlaybackResult>` 在最后一帧处理完时完成（发送线程上回调） |
+| mp3 → PCM    | `AudioUtils.readAsPcmChunks`                                                                                    | JLayer 纯 Java 解码 mp3，下混单声道、重采样到 16kHz/16bit，切成 1920 字节（60ms）块，无 ffmpeg 依赖                                                                                   |
+| 帧文本/歌词显示通道   | `ScheduledPlayer.sendSpeech`                                                                                    | 第 1 帧带 `Speech.text` 时下发 `tts sentence_start` 报文，再发音频帧                                                                                                      |
+| 打断与回声        | `DialogueService.onSttPartialText` / `resolveBargeIn` / `abortDialogue`、`Player.recentlySpoke`                  | partial 到达时 `player.pause(5s)`；终稿后用“最近下发过的句子”做回声比对，再判附和/是否对设备说话；确认打断后 `abortDialogue(BARGE_IN)` → 合成器 cancel + 截断历史 + `player.abort()`（下发 tts stop）         |
+| 事件           | `ChatAbortedEvent`、`ChatSessionClosedEvent`、`TtsPlaybackCompletedEvent`                                         | 中止/关闭会话时发布，可用于清理音乐状态                                                                                                                                        |
+| 工具框架         | `ToolsGlobalRegistry.GlobalFunction` + `SystemToolRegistrar`                                                    | `@Component` 即自动注册为系统全局工具，角色可经 `McpToolExcludeService` 按角色/全局启停；`returnDirect=true` 的结果直接播报不再问 LLM                                                          |
+| 权限/菜单机制      | Flyway 迁移（当前最新 V91）+ `sys_permission`/`sys_auth_role_permission`，前端 `web/src/router` + `AppSidebar` + `useMenu` | 新增权限菜单照 V5 的写法：插菜单+API 子权限并授予管理员角色（roleId=1）                                                                                                                |
+| Web 构建部署     | `Dockerfile-web`（`npm run build-only` → nginx `/usr/share/nginx/html`）                                          | 本机有 Node 24/npm 11，可本地构建 `dist` 后 `docker cp` 进 `xiaozhi-web` 容器                                                                                            |
+| 旧音乐代码（已注释停用） | `LocalMusicPlayer`、`PlayListGetter`、`PlayMusicFunction`、`MusicPlayer`                                           | 见 2.2，不直接放开                                                                                                                                                 |
 
 ### 2.2 旧实现为什么不能直接放开注释
 
@@ -61,17 +61,17 @@ HelloMessage(version=2, features=HelloFeatures(mcp=true, aec=false), audioParams
 
 ## 3. 用户场景与指令
 
-| 场景 | LLM 调用 | 效果 |
-|---|---|---|
-| “放首歌 / 随便放一首 / 来点音乐” | `play_music(songName="")` | 队列第一首/随机一首播放，随后按队列自动连播，直至队列播完或“停一下” |
-| “播放晴天 / 放周杰伦的歌”（本地有） | `play_music(songName="晴天")` | 本地匹配，确认话术后播放 |
+| 场景                   | LLM 调用                      | 效果                                     |
+| -------------------- | --------------------------- | -------------------------------------- |
+| “放首歌 / 随便放一首 / 来点音乐” | `play_music(songName="")`   | 队列第一首/随机一首播放，随后按队列自动连播，直至队列播完或“停一下”    |
+| “播放晴天 / 放周杰伦的歌”（本地有） | `play_music(songName="晴天")` | 本地匹配，确认话术后播放                           |
 | “播放 XX”（本地没有，在线源已配置） | `play_music(songName="XX")` | 播报“本地没有，上网找找”→ 后台搜索下载入库 → 自动播放，随后按队列连播 |
-| “播放 XX”（本地没有，在线源未配置） | `play_music` 返回未找到 | 提示“曲库里没有找到《X》” |
-| “有什么歌 / 歌单里有什么” | `list_music()` | 列出本地曲库（LLM 组织语言回答） |
-| “下一首 / 换一首 / 上一首”? | `next_music()` | 切到队列下一首（循环）并继续连播 |
-| “停一下 / 别放了 / 关掉音乐” | `stop_music()` | 停止音乐与连播并回应 |
-| 播放中直接说别的话 | 打断流程 + 新需求 | 先停音乐，再正常对话 |
-| 管理后台 | 打开「音乐管理」 | 上传/删除/歌词/歌单排序；在线搜索并下载入库 |
+| “播放 XX”（本地没有，在线源未配置） | `play_music` 返回未找到          | 提示“曲库里没有找到《X》”                         |
+| “有什么歌 / 歌单里有什么”      | `list_music()`              | 列出本地曲库（LLM 组织语言回答）                     |
+| “下一首 / 换一首 / 上一首”?   | `next_music()`              | 切到队列下一首（循环）并继续连播                       |
+| “停一下 / 别放了 / 关掉音乐”   | `stop_music()`              | 停止音乐与连播并回应                             |
+| 播放中直接说别的话            | 打断流程 + 新需求                  | 先停音乐，再正常对话                             |
+| 管理后台                 | 打开「音乐管理」                    | 上传/删除/歌词/歌单排序；在线搜索并下载入库                |
 
 ## 4. 总体设计
 
@@ -79,50 +79,50 @@ HelloMessage(version=2, features=HelloFeatures(mcp=true, aec=false), audioParams
 
 **xiaozhi-service（server 与 dialogue 共用）**
 
-| 文件 | 改动 |
-|---|---|
-| `com/xiaozhi/music/service/MusicFileService.java` | 扩展：`.lrc` 上传校验（UTF-8 文本，≤256KB，拒 NUL）；`list()`、`delete(name)`（连同名 `.lrc` 一起删）、`readPlaylist()/savePlaylist()`；所有写操作保持 `baseName + normalize + startsWith(musicDir)` 目录穿越防护 |
-| `com/xiaozhi/music/service/MusicLibraryService.java`（新增） | 曲库扫描与查询：`listSongs()`、`search(keyword)`、`findByFileName(name)`、`defaultQueue()`（playlist.txt 非空用歌单，否则按文件名排序）、`readLyrics(fileName)`（解析 LRC）；目录快照带短 TTL 缓存（按文件 mtime 校验），上传/下载后主动失效 |
-| `com/xiaozhi/music/model/SongInfo.java`（新增） | 曲目信息：`fileName`、`title`、`artist`（`歌手 - 歌名.mp3` 时拆出）、`sizeBytes`、`modifiedAt`、`hasLyrics`、`inPlaylist` |
-| `com/xiaozhi/music/online/OnlineMusicProvider.java`（新增） | 在线音乐源 SPI：`name()`、`isConfigured()`、`search(keyword, limit)` → `List<OnlineSong>`、`resolve(OnlineSong)` → `OnlineTrack`（音频地址 + 可选 LRC 文本） |
-| `com/xiaozhi/music/online/OnlineSong.java`、`OnlineTrack.java`（新增） | 数据对象：`OnlineSong(id, source, title, artist, album, durationMs)`；`OnlineTrack(audioUrl, lyricText, format)` |
-| `com/xiaozhi/music/online/NeteaseStyleMusicProvider.java`（新增） | 默认适配器：对接自建/可配置的 NeteaseCloudMusicApi 风格 HTTP 服务（`/search`、`/song/url/v1`、`/lyric`），详见 4.3；带超时、限额、错误降级 |
-| `com/xiaozhi/music/online/OnlineMusicService.java`（新增） | 在线搜索/下载编排：`search(keyword)`、`searchAndDownload(keyword)`（选最佳候选 → 下载到临时文件 → mp3 文件头校验 → 原子移动入库 → 保存 `.lrc` → 失效曲库缓存 → 返回 `SongInfo`）；同名歌曲下载去重（按归一化 key 加锁）；供 dialogue 工具与 server 管理接口共用 |
-| `com/xiaozhi/music/config/MusicProperties.java`（新增） | `@ConfigurationProperties("xiaozhi.music")` 配置绑定（见 4.8） |
+| 文件                                                                | 改动                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `com/xiaozhi/music/service/MusicFileService.java`                 | 扩展：`.lrc` 上传校验（UTF-8 文本，≤256KB，拒 NUL）；`list()`、`delete(name)`（连同名 `.lrc` 一起删）、`readPlaylist()/savePlaylist()`；所有写操作保持 `baseName + normalize + startsWith(musicDir)` 目录穿越防护             |
+| `com/xiaozhi/music/service/MusicLibraryService.java`（新增）          | 曲库扫描与查询：`listSongs()`、`search(keyword)`、`findByFileName(name)`、`defaultQueue()`（playlist.txt 非空用歌单，否则按文件名排序）、`readLyrics(fileName)`（解析 LRC）；目录快照带短 TTL 缓存（按文件 mtime 校验），上传/下载后主动失效     |
+| `com/xiaozhi/music/model/SongInfo.java`（新增）                       | 曲目信息：`fileName`、`title`、`artist`（`歌手 - 歌名.mp3` 时拆出）、`sizeBytes`、`modifiedAt`、`hasLyrics`、`inPlaylist`                                                                                  |
+| `com/xiaozhi/music/online/OnlineMusicProvider.java`（新增）           | 在线音乐源 SPI：`name()`、`isConfigured()`、`search(keyword, limit)` → `List<OnlineSong>`、`resolve(OnlineSong)` → `OnlineTrack`（音频地址 + 可选 LRC 文本）                                              |
+| `com/xiaozhi/music/online/OnlineSong.java`、`OnlineTrack.java`（新增） | 数据对象：`OnlineSong(id, source, title, artist, album, durationMs)`；`OnlineTrack(audioUrl, lyricText, format)`                                                                             |
+| `com/xiaozhi/music/online/NeteaseStyleMusicProvider.java`（新增）     | 默认适配器：对接自建/可配置的 NeteaseCloudMusicApi 风格 HTTP 服务（`/search`、`/song/url/v1`、`/lyric`），详见 4.3；带超时、限额、错误降级                                                                                  |
+| `com/xiaozhi/music/online/OnlineMusicService.java`（新增）            | 在线搜索/下载编排：`search(keyword)`、`searchAndDownload(keyword)`（选最佳候选 → 下载到临时文件 → mp3 文件头校验 → 原子移动入库 → 保存 `.lrc` → 失效曲库缓存 → 返回 `SongInfo`）；同名歌曲下载去重（按归一化 key 加锁）；供 dialogue 工具与 server 管理接口共用 |
+| `com/xiaozhi/music/config/MusicProperties.java`（新增）               | `@ConfigurationProperties("xiaozhi.music")` 配置绑定（见 4.8）                                                                                                                                |
 
 **xiaozhi-server**
 
-| 文件 | 改动 |
-|---|---|
-| `com/xiaozhi/music/MusicController.java` | 保留并调整 `POST /api/file/music`（mp3 上传）；新增列表、歌词上传、删除、歌单读写、在线搜索、在线下载接口（见 4.9），写操作带 `@AuditLog`，改用新权限码 `system:music:api:*` |
+| 文件                                                           | 改动                                                                                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `com/xiaozhi/music/MusicController.java`                     | 保留并调整 `POST /api/file/music`（mp3 上传）；新增列表、歌词上传、删除、歌单读写、在线搜索、在线下载接口（见 4.9），写操作带 `@AuditLog`，改用新权限码 `system:music:api:*`             |
 | `db/migration/V92__add_music_management_permissions.sql`（新增） | 插入「音乐管理」菜单 `system:music`（path `/music`，component `page/Music`）及 API 子权限，授予管理员角色（roleId=1），照 `V5__add_web_chat_permission.sql` 的写法 |
-| `XiaozhiApplication.java` | `@ConfigurationPropertiesScan`/包扫描确认包含 `com.xiaozhi.music`（已有 `com.xiaozhi.music` 扫描） |
+| `XiaozhiApplication.java`                                    | `@ConfigurationPropertiesScan`/包扫描确认包含 `com.xiaozhi.music`（已有 `com.xiaozhi.music` 扫描）                                              |
 
 **xiaozhi-dialogue**
 
-| 文件 | 改动 |
-|---|---|
-| `dialogue/music/MusicPlaybackService.java`（新增） | 会话级音乐播放编排：状态表、待播/在线解析调度、取消、队列游标、连续播放自动接歌、预解码缓存、并发限制、监听 `ChatAbortedEvent`/`ChatSessionClosedEvent` 清理 |
-| `dialogue/music/MusicSessionState.java`（新增） | 每会话：`queue`、`cursor`、`status`（IDLE / RESOLVING / PENDING / PLAYING）、`generation`、`current` |
-| `dialogue/music/MusicDecodeCache.java`（新增） | 已解码歌曲 LRU 缓存（默认 2 首）用于下一首预解码，缩短切歌静音；受并发解码信号量约束 |
-| `llm/tool/function/PlayMusicFunction.java`（重写） | 工具 `play_music`（替换旧在线版），`returnDirect=true`，本地优先 + 在线兜底 |
-| `llm/tool/function/StopMusicFunction.java`（新增） | 工具 `stop_music` |
-| `llm/tool/function/NextMusicFunction.java`（新增） | 工具 `next_music` |
-| `llm/tool/function/ListMusicFunction.java`（新增） | 工具 `list_music`，`returnDirect=false` |
-| `llm/tool/function/LocalMusicPlayer.java`、`PlayListGetter.java`、`llm/tool/media/MusicPlayer.java` | 删除（被替代） |
-| `DialogueService.java` | 小改：① `onSttPartialText` 在音乐播放中不暂停（只标记疑似打断）；② 音乐播放中回声被丢弃后把状态恢复为 `SPEAKING` |
-| `Player` / `ScheduledPlayer` | **不改**（连续播放依赖其 `play()` 在流完成回调里重新入队的既有行为，见 4.5 验证点） |
-| `PlayHuiBenFunction` / `HuiBenPlayer` | 保持停用不动（绘本不在范围） |
+| 文件                                                                                                | 改动                                                                                                    |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `dialogue/music/MusicPlaybackService.java`（新增）                                                    | 会话级音乐播放编排：状态表、待播/在线解析调度、取消、队列游标、连续播放自动接歌、预解码缓存、并发限制、监听 `ChatAbortedEvent`/`ChatSessionClosedEvent` 清理 |
+| `dialogue/music/MusicSessionState.java`（新增）                                                       | 每会话：`queue`、`cursor`、`status`（IDLE / RESOLVING / PENDING / PLAYING）、`generation`、`current`            |
+| `dialogue/music/MusicDecodeCache.java`（新增）                                                        | 已解码歌曲 LRU 缓存（默认 2 首）用于下一首预解码，缩短切歌静音；受并发解码信号量约束                                                        |
+| `llm/tool/function/PlayMusicFunction.java`（重写）                                                    | 工具 `play_music`（替换旧在线版），`returnDirect=true`，本地优先 + 在线兜底                                               |
+| `llm/tool/function/StopMusicFunction.java`（新增）                                                    | 工具 `stop_music`                                                                                       |
+| `llm/tool/function/NextMusicFunction.java`（新增）                                                    | 工具 `next_music`                                                                                       |
+| `llm/tool/function/ListMusicFunction.java`（新增）                                                    | 工具 `list_music`，`returnDirect=false`                                                                  |
+| `llm/tool/function/LocalMusicPlayer.java`、`PlayListGetter.java`、`llm/tool/media/MusicPlayer.java` | 删除（被替代）                                                                                               |
+| `DialogueService.java`                                                                            | 小改：① `onSttPartialText` 在音乐播放中不暂停（只标记疑似打断）；② 音乐播放中回声被丢弃后把状态恢复为 `SPEAKING`                             |
+| `Player` / `ScheduledPlayer`                                                                      | **不改**（连续播放依赖其 `play()` 在流完成回调里重新入队的既有行为，见 4.5 验证点）                                                   |
+| `PlayHuiBenFunction` / `HuiBenPlayer`                                                             | 保持停用不动（绘本不在范围）                                                                                        |
 
 **web**
 
-| 文件 | 改动 |
-|---|---|
-| `src/views/MusicView.vue`（新增） | 「音乐管理」页面（本地曲库 + 在线搜索两个标签页），见 4.9 |
-| `src/services/music.ts`、`src/services/api.ts`（新增/修改） | 音乐管理接口封装 |
-| `src/router/routes.ts`、`src/router/index.ts` | 新增 `ROUTES.MUSIC = '/music'` 与路由项（`permission: 'system:music'`，菜单图标、i18n title） |
-| `src/locales/zh-CN.ts`、`en-US.ts` | 新增菜单与页面文案 |
-| `src/utils/menuIcons.ts`（如需要） | 菜单图标映射 |
+| 文件                                                   | 改动                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `src/views/MusicView.vue`（新增）                        | 「音乐管理」页面（本地曲库 + 在线搜索两个标签页），见 4.9                                                |
+| `src/services/music.ts`、`src/services/api.ts`（新增/修改） | 音乐管理接口封装                                                                        |
+| `src/router/routes.ts`、`src/router/index.ts`         | 新增 `ROUTES.MUSIC = '/music'` 与路由项（`permission: 'system:music'`，菜单图标、i18n title） |
+| `src/locales/zh-CN.ts`、`en-US.ts`                    | 新增菜单与页面文案                                                                       |
+| `src/utils/menuIcons.ts`（如需要）                        | 菜单图标映射                                                                          |
 
 ### 4.2 曲库约定
 
@@ -152,11 +152,11 @@ public interface OnlineMusicProvider {
 
 **默认适配器 `NeteaseStyleMusicProvider`**（兼容 NeteaseCloudMusicApi v4 风格接口，base-url 可指向自建服务或局域网服务）：
 
-| 步骤 | 请求 | 解析 |
-|---|---|---|
-| 搜索 | `GET {base}/search?keywords={kw}&limit={n}&type=1`（带 `cookie` 若配置） | `result.songs[]` 或 `data.songs[]`：`id`、`name`、歌手（`ar[].name` 或 `artists[].name`）、专辑（`al.name` 或 `album.name`）、时长（`dt` 或 `duration`） |
-| 取地址 | `GET {base}/song/url/v1?id={id}&level=standard`（失败回退 `/song/url?id=`） | `data[0].url`；为空表示无版权/需 VIP，跳过该候选 |
-| 歌词 | `GET {base}/lyric?id={id}` | `lrc.lyric` 文本（含 LRC 时间标签），原样保存为 `.lrc` |
+| 步骤  | 请求                                                                    | 解析                                                                                                                                  |
+| --- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 搜索  | `GET {base}/search?keywords={kw}&limit={n}&type=1`（带 `cookie` 若配置）    | `result.songs[]` 或 `data.songs[]`：`id`、`name`、歌手（`ar[].name` 或 `artists[].name`）、专辑（`al.name` 或 `album.name`）、时长（`dt` 或 `duration`） |
+| 取地址 | `GET {base}/song/url/v1?id={id}&level=standard`（失败回退 `/song/url?id=`） | `data[0].url`；为空表示无版权/需 VIP，跳过该候选                                                                                                   |
+| 歌词  | `GET {base}/lyric?id={id}`                                            | `lrc.lyric` 文本（含 LRC 时间标签），原样保存为 `.lrc`                                                                                             |
 
 **选候选规则**：把关键词与每条结果 `title/artist` 同样规范化后按“完全相等 > 前缀 > 包含 > 无匹配但取第一条”选择；若首选无地址（resolve 返回 null/空 url）则顺延下一个候选，最多尝试 `search-limit`（默认 5）个。
 
@@ -183,12 +183,12 @@ public interface OnlineMusicProvider {
 
 ### 4.4 工具定义
 
-| 工具名 | 入参 | returnDirect | 描述要点 / 返回话术 |
-|---|---|---|---|
-| `play_music` | `songName: string`（可选，空串=随便放一首） | 是 | 描述：“用户想听歌/点播歌曲时调用。用户说了具体歌名或歌手就传原话关键词；只说‘放首歌/随便放一首’时 songName 传空字符串。” 行为：空 → 队列第一首/随机；非空 → 本地匹配命中则 `requestPlay`（返回 `好的，为你播放《晴天》`）；未命中且在线可用 → `requestOnlinePlay`（返回 `本地没有《晴天》，我上网帮你找找`）；未命中且在线不可用 → `曲库里没有找到《晴天》哦`；空曲库 → `曲库还是空的，先让管理员上传歌曲吧`；太忙 → `现在同时在放的歌太多了，稍后再试吧` |
-| `list_music` | 无 | 否 | “用户问有哪些歌/歌单/能放什么歌时调用。” 返回本地曲库歌单文本（最多 30 首、≤800 字）；空曲库返回“曲库里还没有歌曲” |
-| `next_music` | 无 | 是 | “用户说下一首/换一首时调用。” 队列游标 +1 循环（显式点“下一首”到尾部会回到第一首；无队列则取默认队列第一首），返回 `下一首，《xxx》` → 确认话术后播放并继续连播 |
-| `stop_music` | 无 | 是 | “用户想停止/关闭音乐时调用。” 停止当前播放、取消在线解析与连播、清当前曲目；返回 `好的，音乐已停止` / `现在没有在播放音乐`（队列保留或清空见 4.5） |
+| 工具名          | 入参                              | returnDirect | 描述要点 / 返回话术                                                                                                                                                                                                                                                           |
+| ------------ | ------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play_music` | `songName: string`（可选，空串=随便放一首） | 是            | 描述：“用户想听歌/点播歌曲时调用。用户说了具体歌名或歌手就传原话关键词；只说‘放首歌/随便放一首’时 songName 传空字符串。” 行为：空 → 队列第一首/随机；非空 → 本地匹配命中则 `requestPlay`（返回 `好的，为你播放《晴天》`）；未命中且在线可用 → `requestOnlinePlay`（返回 `本地没有《晴天》，我上网帮你找找`）；未命中且在线不可用 → `曲库里没有找到《晴天》哦`；空曲库 → `曲库还是空的，先让管理员上传歌曲吧`；太忙 → `现在同时在放的歌太多了，稍后再试吧` |
+| `list_music` | 无                               | 否            | “用户问有哪些歌/歌单/能放什么歌时调用。” 返回本地曲库歌单文本（最多 30 首、≤800 字）；空曲库返回“曲库里还没有歌曲”                                                                                                                                                                                                     |
+| `next_music` | 无                               | 是            | “用户说下一首/换一首时调用。” 队列游标 +1 循环（显式点“下一首”到尾部会回到第一首；无队列则取默认队列第一首），返回 `下一首，《xxx》` → 确认话术后播放并继续连播                                                                                                                                                                             |
+| `stop_music` | 无                               | 是            | “用户想停止/关闭音乐时调用。” 停止当前播放、取消在线解析与连播、清当前曲目；返回 `好的，音乐已停止` / `现在没有在播放音乐`（队列保留或清空见 4.5）                                                                                                                                                                                     |
 
 补充：工具返回文本就是 TTS 要念的话，措辞自然简短；工具内**不等待播放/下载完成**；工具自动注册进 `ToolsGlobalRegistry`，角色管理页可按角色/全局启停。
 
@@ -358,17 +358,17 @@ xiaozhi:
 
 **后端接口（`MusicController`，`/api/file/music` 前缀）**
 
-| 方法/路径 | 用途 | 权限码 | 说明 |
-|---|---|---|---|
-| `GET /api/file/music` | 本地曲库列表 | `system:music:api:list` | 返回 `SongInfo[]` + 歌单顺序 |
-| `POST /api/file/music` | 上传 mp3 | `system:music:api:upload` | 沿用 `MusicFileService.save`（原 `system:file:api:upload` 改为新权限码） |
-| `POST /api/file/music/lyric?name=xxx.mp3` | 上传/替换歌词 | `system:music:api:upload` | multipart `file`，校验 UTF-8/大小，写同名 `.lrc` |
-| `DELETE /api/file/music?name=xxx.mp3` | 删除歌曲及其歌词 | `system:music:api:delete` | 同步从 `playlist.txt` 移除该行 |
-| `GET /api/file/music/playlist` | 读取歌单 | `system:music:api:list` | 返回有序文件名列表 |
-| `PUT /api/file/music/playlist` | 保存歌单 | `system:music:api:playlist` | body `{songs:[...]}`，自动过滤不存在文件 |
-| `GET /api/file/music/online/search?keyword=` | 在线搜索 | `system:music:api:online:search` | 返回 `{enabled, provider, items:[OnlineSong]}`；未配置时 `enabled=false` |
-| `POST /api/file/music/online/download` | 在线下载入库 | `system:music:api:online:download` | body `OnlineSong`（或 keyword 自动选歌）；返回 `SongInfo`；幂等；前端超时 180s |
-| `GET /api/file/music/stream?name=`（可选） | 网页试听 | `system:music:api:list` | 流式返回 mp3，用于 `<audio>` |
+| 方法/路径                                        | 用途       | 权限码                                | 说明                                                                |
+| -------------------------------------------- | -------- | ---------------------------------- | ----------------------------------------------------------------- |
+| `GET /api/file/music`                        | 本地曲库列表   | `system:music:api:list`            | 返回 `SongInfo[]` + 歌单顺序                                            |
+| `POST /api/file/music`                       | 上传 mp3   | `system:music:api:upload`          | 沿用 `MusicFileService.save`（原 `system:file:api:upload` 改为新权限码）     |
+| `POST /api/file/music/lyric?name=xxx.mp3`    | 上传/替换歌词  | `system:music:api:upload`          | multipart `file`，校验 UTF-8/大小，写同名 `.lrc`                           |
+| `DELETE /api/file/music?name=xxx.mp3`        | 删除歌曲及其歌词 | `system:music:api:delete`          | 同步从 `playlist.txt` 移除该行                                           |
+| `GET /api/file/music/playlist`               | 读取歌单     | `system:music:api:list`            | 返回有序文件名列表                                                         |
+| `PUT /api/file/music/playlist`               | 保存歌单     | `system:music:api:playlist`        | body `{songs:[...]}`，自动过滤不存在文件                                    |
+| `GET /api/file/music/online/search?keyword=` | 在线搜索     | `system:music:api:online:search`   | 返回 `{enabled, provider, items:[OnlineSong]}`；未配置时 `enabled=false` |
+| `POST /api/file/music/online/download`       | 在线下载入库   | `system:music:api:online:download` | body `OnlineSong`（或 keyword 自动选歌）；返回 `SongInfo`；幂等；前端超时 180s      |
+| `GET /api/file/music/stream?name=`（可选）       | 网页试听     | `system:music:api:list`            | 流式返回 mp3，用于 `<audio>`                                             |
 
 **数据库迁移 `V92__add_music_management_permissions.sql`**
 
@@ -379,29 +379,29 @@ xiaozhi:
 
 ## 5. 边界与异常处理
 
-| 场景 | 处理 |
-|---|---|
-| 曲库为空 | `play_music` 提示上传；在线可用时未命中可走在线下载 |
-| 本地匹配不到 + 在线未配置 | 返回“曲库里没有找到《X》哦” |
-| 本地匹配不到 + 在线已配置 | 播报“我上网帮你找一下”→ 后台搜索下载 → 成功自动播放；失败 `persona.say` 说明原因 |
-| 在线搜不到 / 候选无版权地址 | 顺延候选，都失败 → 提示“网上也没有找到《X》” |
-| 下载超时 / 超 50MB / 非 mp3 | 删除临时文件，提示“这首歌下载失败了”；已下载入库的同名文件不覆盖 |
-| 两处同时点/下载同一首 | 按归一化名加锁去重，只下载一次 |
-| 在线解析中用户又说别的/打断/断连 | generation 失效，解析线程丢弃结果（已下载文件留作缓存）；`persona.say` 前校验会话 |
-| 歌名多候选 / 同名 | 精确 > 前缀 > 包含，取第一个并报歌名；冲突文件名复用已有文件 |
-| mp3 损坏 / 解码异常 | `PlaybackResult.FAILED` → 跳过到下一首（连续失败到队列长度则提示失败并回 IDLE） |
-| 歌曲过长（PCM 超上限） | 拒绝并提示“这首歌太长了” |
-| 并发解码超上限 | 提示“现在同时在放的歌太多了，稍后再试吧” |
-| 确认话术 TTS 失败 | 等待超时后仍直接播放音乐 |
-| 确认话术还没播完 | `player.play()` 自动进 `fluxQueue` 先进先出排队 |
-| 连播中途用户“下一首”/“停一下”/追问 | 打断流程 → `abortDialogue(BARGE_IN)` 停播发 tts stop、`ChatAbortedEvent` 置 IDLE 保留队列 → LLM 调 `next_music`/`stop_music`/普通回复 |
-| 连播到最后一首（`loop=false`） | 正常 `tts stop` 回 LISTENING，状态 IDLE；显式 “下一首” 循环回第一首 |
-| 播放中设备断连 / 会话关闭 | `PersonaCleanup` 停播放器；`ChatSessionClosedEvent` 清状态与缓存引用 |
-| 播放中收到 goodbye | `abortDialogue(DEVICE_GOODBYE)` 停播并关闭会话 |
-| 文件名含路径符 / 穿越 | 曲库只返回目录内扫描文件名；所有 `resolve` 都 `normalize + startsWith(musicDir)` 校验 |
-| 在线源未配置/不可达 | Web 搜索提示未启用；下载返回可读错误；语音点播按“在线不可用”处理 |
-| 工具被角色禁用 | 模型看不到工具，走普通对话 |
-| 歌词文件非法 | 上传/下载校验失败则忽略歌词（歌曲仍可播），上传时直接报错 |
+| 场景                    | 处理                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 曲库为空                  | `play_music` 提示上传；在线可用时未命中可走在线下载                                                                                    |
+| 本地匹配不到 + 在线未配置        | 返回“曲库里没有找到《X》哦”                                                                                                     |
+| 本地匹配不到 + 在线已配置        | 播报“我上网帮你找一下”→ 后台搜索下载 → 成功自动播放；失败 `persona.say` 说明原因                                                                 |
+| 在线搜不到 / 候选无版权地址       | 顺延候选，都失败 → 提示“网上也没有找到《X》”                                                                                           |
+| 下载超时 / 超 50MB / 非 mp3 | 删除临时文件，提示“这首歌下载失败了”；已下载入库的同名文件不覆盖                                                                                   |
+| 两处同时点/下载同一首           | 按归一化名加锁去重，只下载一次                                                                                                     |
+| 在线解析中用户又说别的/打断/断连     | generation 失效，解析线程丢弃结果（已下载文件留作缓存）；`persona.say` 前校验会话                                                               |
+| 歌名多候选 / 同名            | 精确 > 前缀 > 包含，取第一个并报歌名；冲突文件名复用已有文件                                                                                   |
+| mp3 损坏 / 解码异常         | `PlaybackResult.FAILED` → 跳过到下一首（连续失败到队列长度则提示失败并回 IDLE）                                                             |
+| 歌曲过长（PCM 超上限）         | 拒绝并提示“这首歌太长了”                                                                                                       |
+| 并发解码超上限               | 提示“现在同时在放的歌太多了，稍后再试吧”                                                                                               |
+| 确认话术 TTS 失败           | 等待超时后仍直接播放音乐                                                                                                        |
+| 确认话术还没播完              | `player.play()` 自动进 `fluxQueue` 先进先出排队                                                                              |
+| 连播中途用户“下一首”/“停一下”/追问  | 打断流程 → `abortDialogue(BARGE_IN)` 停播发 tts stop、`ChatAbortedEvent` 置 IDLE 保留队列 → LLM 调 `next_music`/`stop_music`/普通回复 |
+| 连播到最后一首（`loop=false`） | 正常 `tts stop` 回 LISTENING，状态 IDLE；显式 “下一首” 循环回第一首                                                                   |
+| 播放中设备断连 / 会话关闭        | `PersonaCleanup` 停播放器；`ChatSessionClosedEvent` 清状态与缓存引用                                                             |
+| 播放中收到 goodbye         | `abortDialogue(DEVICE_GOODBYE)` 停播并关闭会话                                                                             |
+| 文件名含路径符 / 穿越          | 曲库只返回目录内扫描文件名；所有 `resolve` 都 `normalize + startsWith(musicDir)` 校验                                                  |
+| 在线源未配置/不可达            | Web 搜索提示未启用；下载返回可读错误；语音点播按“在线不可用”处理                                                                                 |
+| 工具被角色禁用               | 模型看不到工具，走普通对话                                                                                                       |
+| 歌词文件非法                | 上传/下载校验失败则忽略歌词（歌曲仍可播），上传时直接报错                                                                                       |
 
 ## 6. 测试计划
 
@@ -433,20 +433,28 @@ xiaozhi:
 ## 7. 部署步骤（本地 WSL Docker 环境）
 
 1. **开发**：在 `D:\source\esp32-service\xiaozhi-esp32-server-java`（git 仓库，IDEA）修改；改动文件同步到 WSL `/home/bdq/xiaozhi` 保持两边源码一致；
+
 2. **构建后端**（Windows 已有 JDK 21 + Maven 3.9.16 + 本地 `.m2` 缓存）：
+   
    ```bash
    cd /d D:\source\esp32-service\xiaozhi-esp32-server-java
    mvn -s scripts/maven-settings.xml -DskipTests -pl xiaozhi-server,xiaozhi-dialogue -am package
    ```
+   
    产物：`xiaozhi-dialogue/target/xiaozhi-dialogue-7.0.0-exec.jar`、`xiaozhi-server/target/xiaozhi-server-*.jar`；
+
 3. **构建前端**（Windows Node 24 / npm 11，或 `docker compose -f docker-compose.yml -f docker-compose.build.yml build web`）：
+   
    ```bash
    cd /d D:\source\esp32-service\xiaozhi-esp32-server-java\web
    npm ci
    npm run build-only
    ```
+   
    产物 `web/dist/`；
+
 4. **替换容器内容并重启**（WSL Ubuntu；先备份）：
+   
    ```bash
    mkdir -p /home/bdq/xiaozhi/backup
    docker cp xiaozhi-dialogue:/app/xiaozhi-dialogue.jar /home/bdq/xiaozhi/backup/xiaozhi-dialogue.jar.$(date +%s)
@@ -457,11 +465,15 @@ xiaozhi:
    docker restart xiaozhi-dialogue xiaozhi-server
    docker logs -f --tail 100 xiaozhi-server | grep -i -E "Flyway|Migrat|Started XiaozhiApplication"
    ```
+   
    - `xiaozhi-server` 启动时 Flyway 自动执行 `V92` 迁移（新增菜单与权限），日志确认 `Successfully applied 1 migration`；
    - 浏览器强制刷新（Ctrl+F5）后侧边栏出现「音乐管理」；
    - 注意：`docker cp` 的 jar/dist 在 `docker compose up --force-recreate`/重建容器后会丢失；长期生效需 compose 挂载 jar 与 dist，或本地构建镜像（待确认第 9 节）。WSL 的 `docker-compose.yml` 已带 JDWP 调试端口（5004/5005）与 `JAVA_TOOL_OPTIONS`，重启后保留；
+
 5. **在线源配置**：在 WSL `/home/bdq/xiaozhi/.env` 增加 `XIAOZHI_MUSIC_ONLINE_ENABLED=true`、`XIAOZHI_MUSIC_ONLINE_BASE_URL=http://...`（或 `application-common.yml` 配置），`docker compose up -d` 让环境变量生效（注意这会重建容器，需重新 cp jar 或在重建后再 cp）；
+
 6. **冒烟验证**：容器 healthy、日志正常、Web 音乐管理可上传/搜索/下载、按 6.2 设备联调；
+
 7. **回滚**：备份 jar/dist 拷回容器并 `docker restart`（V92 迁移为新增权限数据，回滚无需删表；如需清理可手工删 `system:music*` 权限行）。
 
 ## 8. 风险与后续优化

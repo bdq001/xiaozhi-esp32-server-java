@@ -6,89 +6,89 @@
 
 ## 1. 实现概览
 
-| 能力 | 实现方式 |
-|---|---|
-| 本地曲库播放 | 曲库目录 `uploads/music`，支持 mp3 + 可选同名 `.lrc` 歌词；`MusicLibraryService` 扫描/匹配 |
-| 语音点歌 | LLM 工具 `play_music`（本地优先，未命中且在线源可用时自动在线下载兜底） |
+| 能力              | 实现方式                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 本地曲库播放          | 曲库目录 `uploads/music`，支持 mp3 + 可选同名 `.lrc` 歌词；`MusicLibraryService` 扫描/匹配                                                       |
+| 语音点歌            | LLM 工具 `play_music`（本地优先，未命中且在线源可用时自动在线下载兜底）                                                                                   |
 | 在线搜索 + 下载本地（预留） | `OnlineMusicProvider` SPI + `NeteaseStyleMusicProvider` 适配器 + `OnlineMusicService`；默认 `enabled=false`、`base-url` 为空即关闭，不发起外部请求 |
-| 连续播放 | 一首自然播完后在 `ScheduledPlayer` 发送线程回调里同步 `play(下一首)`，无 tts stop/start；`MusicDecodeCache` 预解码下一首；`auto-next=true`、`loop=false` 可配 |
-| 打断/回声适配 | 音乐阶段 STT 中间文本不暂停；终稿走 `resolveBargeIn`（歌名/LRC 歌词做回声匹配）；`ChatAbortedEvent` 停状态保留队列 |
-| Web 音乐管理 | 新页面 `/music`「音乐管理」：本地曲库（上传 mp3、上传/替换 `.lrc`、试听、删除、加入歌单）、播放列表排序保存、在线搜索下载 |
-| 持久化部署 | 构建产物放 WSL `/home/bdq/xiaozhi/deploy/`，由 `docker-compose.yml` 只读挂载进容器 |
+| 连续播放            | 一首自然播完后在 `ScheduledPlayer` 发送线程回调里同步 `play(下一首)`，无 tts stop/start；`MusicDecodeCache` 预解码下一首；`auto-next=true`、`loop=false` 可配   |
+| 打断/回声适配         | 音乐阶段 STT 中间文本不暂停；终稿走 `resolveBargeIn`（歌名/LRC 歌词做回声匹配）；`ChatAbortedEvent` 停状态保留队列                                               |
+| Web 音乐管理        | 新页面 `/music`「音乐管理」：本地曲库（上传 mp3、上传/替换 `.lrc`、试听、删除、加入歌单）、播放列表排序保存、在线搜索下载                                                        |
+| 持久化部署           | 构建产物放 WSL `/home/bdq/xiaozhi/deploy/`，由 `docker-compose.yml` 只读挂载进容器                                                           |
 
 ## 2. 文件改动清单
 
 ### 2.1 xiaozhi-common（新增数据模型与 DTO）
 
-| 文件 | 说明 |
-|---|---|
-| `common/model/music/SongInfo.java`（新） | 曲目：`fileName, title, artist, sizeBytes, modifiedAt, hasLyrics, inPlaylist` |
-| `common/model/music/LyricLine.java`（新） | LRC 一行：`timeMs, text` |
-| `common/model/music/OnlineSong.java`（新） | 在线搜索结果：`id, source, title, artist, album, durationMs` |
-| `common/model/music/OnlineTrack.java`（新） | 在线解析结果：`audioUrl, lyricText` |
-| `common/model/req/MusicPlaylistReq.java`（新） | `{songs: string[]}` |
-| `common/model/req/MusicOnlineDownloadReq.java`（新） | `{id, source, title, artist, album, durationMs, keyword}` |
-| `common/model/resp/MusicLibraryResp.java`（新） | `{songs, playlist, onlineEnabled}` |
-| `common/model/resp/MusicOnlineSearchResp.java`（新） | `{enabled, provider, items}` |
-| `resources/application-common.yml`（改） | 新增 `xiaozhi.music` 配置段（见 2.7） |
+| 文件                                                | 说明                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------- |
+| `common/model/music/SongInfo.java`（新）             | 曲目：`fileName, title, artist, sizeBytes, modifiedAt, hasLyrics, inPlaylist` |
+| `common/model/music/LyricLine.java`（新）            | LRC 一行：`timeMs, text`                                                      |
+| `common/model/music/OnlineSong.java`（新）           | 在线搜索结果：`id, source, title, artist, album, durationMs`                      |
+| `common/model/music/OnlineTrack.java`（新）          | 在线解析结果：`audioUrl, lyricText`                                               |
+| `common/model/req/MusicPlaylistReq.java`（新）       | `{songs: string[]}`                                                        |
+| `common/model/req/MusicOnlineDownloadReq.java`（新） | `{id, source, title, artist, album, durationMs, keyword}`                  |
+| `common/model/resp/MusicLibraryResp.java`（新）      | `{songs, playlist, onlineEnabled}`                                         |
+| `common/model/resp/MusicOnlineSearchResp.java`（新） | `{enabled, provider, items}`                                               |
+| `resources/application-common.yml`（改）             | 新增 `xiaozhi.music` 配置段（见 2.7）                                              |
 
 ### 2.2 xiaozhi-service（曲库与在线服务）
 
-| 文件 | 说明 |
-|---|---|
-| `music/config/MusicProperties.java`（新） | `@ConfigurationProperties("xiaozhi.music")` 全部可调项（见 2.7） |
-| `music/service/MusicFileService.java`（重写） | 支持 `.mp3` / `.lrc` / `playlist.txt` 上传校验；`saveLyric`、`delete`（联动删歌词与歌单行）、`readPlaylistLines` / `writePlaylist`、`normalizePlaylistName`、`lyricNameOf`、`resolveInMusicDir`、`isMp3`、`validateText`（UTF-8 严格解码、拒 NUL、≤256KB） |
-| `music/service/MusicLibraryService.java`（新） | 目录快照（2s TTL + 主动失效）、`listSongs/playlist/defaultQueue/findByFileName/songPath/search/savePlaylist/readLyrics/parseLyricText/normalizeText` |
-| `music/online/OnlineMusicProvider.java`（新） | SPI：`name/isConfigured/search/resolve` |
-| `music/online/NeteaseStyleMusicProvider.java`（新） | 兼容 NeteaseCloudMusicApi 风格 `/search`、`/song/url/v1`（失败回退 `/song/url`）、`/lyric`；JDK HttpClient，可带 `Cookie` 头/参数 |
-| `music/online/OnlineMusicService.java`（新） | 在线搜索、选候选、流式下载到临时文件、mp3 文件头校验、原子移动入库、保存歌词、缓存失效、并发去重锁 |
+| 文件                                               | 说明                                                                                                                                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `music/config/MusicProperties.java`（新）           | `@ConfigurationProperties("xiaozhi.music")` 全部可调项（见 2.7）                                                                                                                                                                 |
+| `music/service/MusicFileService.java`（重写）        | 支持 `.mp3` / `.lrc` / `playlist.txt` 上传校验；`saveLyric`、`delete`（联动删歌词与歌单行）、`readPlaylistLines` / `writePlaylist`、`normalizePlaylistName`、`lyricNameOf`、`resolveInMusicDir`、`isMp3`、`validateText`（UTF-8 严格解码、拒 NUL、≤256KB） |
+| `music/service/MusicLibraryService.java`（新）      | 目录快照（2s TTL + 主动失效）、`listSongs/playlist/defaultQueue/findByFileName/songPath/search/savePlaylist/readLyrics/parseLyricText/normalizeText`                                                                                |
+| `music/online/OnlineMusicProvider.java`（新）       | SPI：`name/isConfigured/search/resolve`                                                                                                                                                                                   |
+| `music/online/NeteaseStyleMusicProvider.java`（新） | 兼容 NeteaseCloudMusicApi 风格 `/search`、`/song/url/v1`（失败回退 `/song/url`）、`/lyric`；JDK HttpClient，可带 `Cookie` 头/参数                                                                                                           |
+| `music/online/OnlineMusicService.java`（新）        | 在线搜索、选候选、流式下载到临时文件、mp3 文件头校验、原子移动入库、保存歌词、缓存失效、并发去重锁                                                                                                                                                                      |
 
 ### 2.3 xiaozhi-dialogue（播放编排与工具）
 
-| 文件 | 说明 |
-|---|---|
-| `dialogue/music/MusicPlaybackService.java`（新） | 会话级音乐状态机、确认话术等待、在线兜底调度、连续播放、预解码、并发限制、事件监听 |
-| `dialogue/music/MusicSessionState.java`（新） | 会话状态：`lock, generation, status(IDLE/RESOLVING/PENDING/PLAYING), queue, cursor, current, interruptedMusic, consecutiveFailures, failureHint` |
-| `dialogue/music/MusicDecodeCache.java`（新） | 已解码 `List<Speech>` 的 LRU 缓存（默认 2 首），按文件 mtime/size 校验失效 |
-| `dialogue/music/MusicPlaybackException.java`（新） | 解码/播放失败异常，message 作为给用户看的提示 |
-| `dialogue/llm/tool/function/PlayMusicFunction.java`（重写） | 工具 `play_music`，`returnDirect=true` |
-| `dialogue/llm/tool/function/ListMusicFunction.java`（新） | 工具 `list_music`，`returnDirect=false` |
-| `dialogue/llm/tool/function/NextMusicFunction.java`（新） | 工具 `next_music`，`returnDirect=true` |
-| `dialogue/llm/tool/function/StopMusicFunction.java`（新） | 工具 `stop_music`，`returnDirect=true` |
-| `dialogue/llm/tool/function/LocalMusicPlayer.java`（删） | 旧本地播放实现 |
-| `dialogue/llm/tool/function/PlayListGetter.java`（删） | 旧歌单查询 |
-| `dialogue/llm/tool/media/MusicPlayer.java`（删） | 旧外部 API 播放实现（接口已失效） |
-| `dialogue/DialogueService.java`（改） | 注入 `MusicPlaybackService`；`onSttPartialText` 音乐阶段不暂停；`releaseDiscardedTurn` 改实例方法并在音乐播放中恢复 `SPEAKING`（均对 `musicPlaybackService == null` 做了空保护） |
-| `DialogueApplication.java`（改） | `@ComponentScan` 增加 `com.xiaozhi.music`（dialogue 需要曲库/在线服务 Bean） |
+| 文件                                                      | 说明                                                                                                                                             |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dialogue/music/MusicPlaybackService.java`（新）           | 会话级音乐状态机、确认话术等待、在线兜底调度、连续播放、预解码、并发限制、事件监听                                                                                                      |
+| `dialogue/music/MusicSessionState.java`（新）              | 会话状态：`lock, generation, status(IDLE/RESOLVING/PENDING/PLAYING), queue, cursor, current, interruptedMusic, consecutiveFailures, failureHint`    |
+| `dialogue/music/MusicDecodeCache.java`（新）               | 已解码 `List<Speech>` 的 LRU 缓存（默认 2 首），按文件 mtime/size 校验失效                                                                                        |
+| `dialogue/music/MusicPlaybackException.java`（新）         | 解码/播放失败异常，message 作为给用户看的提示                                                                                                                    |
+| `dialogue/llm/tool/function/PlayMusicFunction.java`（重写） | 工具 `play_music`，`returnDirect=true`                                                                                                            |
+| `dialogue/llm/tool/function/ListMusicFunction.java`（新）  | 工具 `list_music`，`returnDirect=false`                                                                                                           |
+| `dialogue/llm/tool/function/NextMusicFunction.java`（新）  | 工具 `next_music`，`returnDirect=true`                                                                                                            |
+| `dialogue/llm/tool/function/StopMusicFunction.java`（新）  | 工具 `stop_music`，`returnDirect=true`                                                                                                            |
+| `dialogue/llm/tool/function/LocalMusicPlayer.java`（删）   | 旧本地播放实现                                                                                                                                        |
+| `dialogue/llm/tool/function/PlayListGetter.java`（删）     | 旧歌单查询                                                                                                                                          |
+| `dialogue/llm/tool/media/MusicPlayer.java`（删）           | 旧外部 API 播放实现（接口已失效）                                                                                                                            |
+| `dialogue/DialogueService.java`（改）                      | 注入 `MusicPlaybackService`；`onSttPartialText` 音乐阶段不暂停；`releaseDiscardedTurn` 改实例方法并在音乐播放中恢复 `SPEAKING`（均对 `musicPlaybackService == null` 做了空保护） |
+| `DialogueApplication.java`（改）                           | `@ComponentScan` 增加 `com.xiaozhi.music`（dialogue 需要曲库/在线服务 Bean）                                                                               |
 
 ### 2.4 xiaozhi-server（管理接口与迁移）
 
-| 文件 | 说明 |
-|---|---|
-| `music/MusicController.java`（重写） | 曲库/歌词/删除/歌单/在线搜索下载/试听流接口（见第 4 节） |
+| 文件                                                                    | 说明                                                         |
+| --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `music/MusicController.java`（重写）                                      | 曲库/歌词/删除/歌单/在线搜索下载/试听流接口（见第 4 节）                           |
 | `resources/db/migration/V92__add_music_management_permissions.sql`（新） | 菜单 `system:music` + 6 个 API 权限 + 授予管理员角色（roleId=1），共 7 条授权 |
-| `test/.../architecture/ComponentScanCoverageArchTest.java`（改） | 从 dialogue “刻意不扫描”集合中移除 `com.xiaozhi.music` |
+| `test/.../architecture/ComponentScanCoverageArchTest.java`（改）         | 从 dialogue “刻意不扫描”集合中移除 `com.xiaozhi.music`                |
 
 ### 2.5 测试（新增 23 个用例）
 
-| 文件 | 用例 |
-|---|---|
-| `xiaozhi-service/.../music/service/MusicFileServiceTest.java` | 4：保存 mp3/lrc/歌单；非法内容与目录穿越；歌词需歌曲存在且删除联动；歌单名规整 |
-| `xiaozhi-service/.../music/service/MusicLibraryServiceTest.java` | 5：列表解析/歌单/歌词；搜索优先级与规范化；LRC 多标签解析与截断；保存歌单过滤；空曲库回退文件名排序 |
-| `xiaozhi-service/.../music/online/OnlineMusicServiceTest.java` | 5：两种字段结构解析；下载入库+保存歌词+本地命中不再请求；候选无地址报错；非 mp3 拒绝且临时文件清理；未配置报错 |
-| `xiaozhi-dialogue/.../dialogue/music/MusicPlaybackServiceTest.java` | 9：确认话术等待；播完自动接下一首与队列播完停止；loop 回绕；stop 中止并清队列；打断保留队列；在线成功/失败；歌词切片边界；无歌词首块带标题 |
-| `xiaozhi-dialogue/.../communication/protocol/ProtocolTestHarness.java`（改） | 注入 `MusicPlaybackService` mock，供 22 个协议回归用例通过 |
+| 文件                                                                        | 用例                                                                          |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `xiaozhi-service/.../music/service/MusicFileServiceTest.java`             | 4：保存 mp3/lrc/歌单；非法内容与目录穿越；歌词需歌曲存在且删除联动；歌单名规整                                |
+| `xiaozhi-service/.../music/service/MusicLibraryServiceTest.java`          | 5：列表解析/歌单/歌词；搜索优先级与规范化；LRC 多标签解析与截断；保存歌单过滤；空曲库回退文件名排序                       |
+| `xiaozhi-service/.../music/online/OnlineMusicServiceTest.java`            | 5：两种字段结构解析；下载入库+保存歌词+本地命中不再请求；候选无地址报错；非 mp3 拒绝且临时文件清理；未配置报错                 |
+| `xiaozhi-dialogue/.../dialogue/music/MusicPlaybackServiceTest.java`       | 9：确认话术等待；播完自动接下一首与队列播完停止；loop 回绕；stop 中止并清队列；打断保留队列；在线成功/失败；歌词切片边界；无歌词首块带标题 |
+| `xiaozhi-dialogue/.../communication/protocol/ProtocolTestHarness.java`（改） | 注入 `MusicPlaybackService` mock，供 22 个协议回归用例通过                               |
 
 ### 2.6 web
 
-| 文件 | 说明 |
-|---|---|
-| `src/views/MusicView.vue`（新） | 「音乐管理」页面，两个标签页（本地曲库 / 在线搜索），见第 5 节 |
-| `src/services/music.ts`（新） | 接口封装：`getMusicLibrary / uploadMusicFile / uploadMusicLyric / deleteMusic / saveMusicPlaylist / searchOnlineMusic / downloadOnlineMusic / fetchMusicAudio(blob)` |
-| `src/types/music.ts`（新） | `SongInfo / MusicLibraryResp / OnlineSong / MusicOnlineSearchResp` |
-| `src/services/api.ts`（改） | 新增 `music` 路径组（root/lyric/playlist/onlineSearch/onlineDownload/stream） |
-| `src/router/routes.ts`、`src/router/index.ts`（改） | `ROUTES.MUSIC='/music'`，路由 `music`，`permission: 'system:music'`，图标 `AudioOutlined` |
-| `src/locales/zh-CN.ts`、`en-US.ts`（改） | `router.title.music` 与 `music.*` 全部中英文文案 |
+| 文件                                              | 说明                                                                                                                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/views/MusicView.vue`（新）                    | 「音乐管理」页面，两个标签页（本地曲库 / 在线搜索），见第 5 节                                                                                                                              |
+| `src/services/music.ts`（新）                      | 接口封装：`getMusicLibrary / uploadMusicFile / uploadMusicLyric / deleteMusic / saveMusicPlaylist / searchOnlineMusic / downloadOnlineMusic / fetchMusicAudio(blob)` |
+| `src/types/music.ts`（新）                         | `SongInfo / MusicLibraryResp / OnlineSong / MusicOnlineSearchResp`                                                                                              |
+| `src/services/api.ts`（改）                        | 新增 `music` 路径组（root/lyric/playlist/onlineSearch/onlineDownload/stream）                                                                                          |
+| `src/router/routes.ts`、`src/router/index.ts`（改） | `ROUTES.MUSIC='/music'`，路由 `music`，`permission: 'system:music'`，图标 `AudioOutlined`                                                                              |
+| `src/locales/zh-CN.ts`、`en-US.ts`（改）            | `router.title.music` 与 `music.*` 全部中英文文案                                                                                                                        |
 
 ### 2.7 配置（`application-common.yml` 的 `xiaozhi.music`）
 
@@ -186,12 +186,12 @@ IDLE ──requestPlay（本地命中/下一首）──▶ PENDING（等确认�
 
 四个工具都是 `FunctionToolCallback` + `ToolCallStringResultConverter` + `XiaozhiToolMetadata`：
 
-| 工具 | returnDirect | 入参 Schema | 行为与返回 |
-|---|---|---|---|
-| `play_music` | true | `{songName?: string}`（可为空/缺省） | 空：从 `defaultQueue()` 随机取一首，空曲库→“曲库还是空的，先让管理员上传几首歌吧”；非空：`library.search` 命中→`requestPlay(song, true)`→“好的，为你播放《title》”；未命中且 `onlineMusicService.isAvailable()`→`requestOnlinePlay`→“本地没有《X》，我上网帮你找一下”；否则“曲库里没有找到《X》哦”。关键词截断 50 字符。 |
-| `list_music` | false | `{}` | “本地曲库共 N 首歌：歌名（歌手）、…”，受 `listMaxSongs` 与 800 字符双上限；空曲库→“曲库里还没有歌曲”。 |
-| `next_music` | true | `{}` | `musicPlaybackService.nextSong(sessionId)`，空→“曲库里还没有可以播放的歌曲”；否则 `requestPlay(next, true)`→“下一首，《title》”。 |
-| `stop_music` | true | `{}` | `musicPlaybackService.stop(session)` → “好的，音乐已停止” / “现在没有在播放音乐”。 |
+| 工具           | returnDirect | 入参 Schema                     | 行为与返回                                                                                                                                                                                                                             |
+| ------------ | ------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `play_music` | true         | `{songName?: string}`（可为空/缺省） | 空：从 `defaultQueue()` 随机取一首，空曲库→“曲库还是空的，先让管理员上传几首歌吧”；非空：`library.search` 命中→`requestPlay(song, true)`→“好的，为你播放《title》”；未命中且 `onlineMusicService.isAvailable()`→`requestOnlinePlay`→“本地没有《X》，我上网帮你找一下”；否则“曲库里没有找到《X》哦”。关键词截断 50 字符。 |
+| `list_music` | false        | `{}`                          | “本地曲库共 N 首歌：歌名（歌手）、…”，受 `listMaxSongs` 与 800 字符双上限；空曲库→“曲库里还没有歌曲”。                                                                                                                                                                |
+| `next_music` | true         | `{}`                          | `musicPlaybackService.nextSong(sessionId)`，空→“曲库里还没有可以播放的歌曲”；否则 `requestPlay(next, true)`→“下一首，《title》”。                                                                                                                          |
+| `stop_music` | true         | `{}`                          | `musicPlaybackService.stop(session)` → “好的，音乐已停止” / “现在没有在播放音乐”。                                                                                                                                                                  |
 
 工具返回文本会被 TTS 直接播报（`returnDirect=true`），所以文案是口语化短句。工具执行走 `XiaoZhiToolCallingManager`（并发上限 128、单次超时 120 秒）；工具内不阻塞等待播放。
 
@@ -260,17 +260,17 @@ sequenceDiagram
 
 ## 4. 管理端接口（`MusicController`，前缀 `/api/file`）
 
-| 方法 | 路径 | 权限 | 审计 | 说明 |
-|---|---|---|---|---|
-| GET | `/api/file/music` | `system:music:api:list` | — | 返回 `{songs, playlist, onlineEnabled}` |
-| POST | `/api/file/music` | `system:music:api:upload` | 上传音乐 | multipart `file`，支持 mp3 / lrc / playlist.txt |
-| POST | `/api/file/music/lyric?name=xxx.mp3` | `system:music:api:upload` | 上传歌词 | multipart `file`，保存为同名 `.lrc`；歌曲必须已存在 |
-| DELETE | `/api/file/music?name=xxx.mp3` | `system:music:api:delete` | 删除音乐 | 同时删同名 `.lrc` 并从歌单移除；不存在抛 `IllegalArgumentException` |
-| GET | `/api/file/music/playlist` | `system:music:api:list` | — | 歌单顺序文件名列表 |
-| PUT | `/api/file/music/playlist` | `system:music:api:playlist` | 保存歌单 | body `{songs:[...]}`，自动规整扩展名/去重/过滤不存在文件 |
-| GET | `/api/file/music/online/search?keyword=` | `system:music:api:online:search` | — | 返回 `{enabled, provider, items}`；未配置时 `enabled=false, items=[]` |
-| POST | `/api/file/music/online/download` | `system:music:api:online:download` | 在线下载音乐 | body `MusicOnlineDownloadReq`：有 `id` 按指定结果下载，只有 `keyword` 走 `searchAndDownload` |
-| GET | `/api/file/music/stream?name=xxx.mp3` | `system:music:api:list` | — | 试听：`ResponseEntity<Resource>` 返回 `audio/mpeg`，前端按 blob 拉取播放 |
+| 方法     | 路径                                       | 权限                                 | 审计     | 说明                                                                              |
+| ------ | ---------------------------------------- | ---------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| GET    | `/api/file/music`                        | `system:music:api:list`            | —      | 返回 `{songs, playlist, onlineEnabled}`                                           |
+| POST   | `/api/file/music`                        | `system:music:api:upload`          | 上传音乐   | multipart `file`，支持 mp3 / lrc / playlist.txt                                    |
+| POST   | `/api/file/music/lyric?name=xxx.mp3`     | `system:music:api:upload`          | 上传歌词   | multipart `file`，保存为同名 `.lrc`；歌曲必须已存在                                           |
+| DELETE | `/api/file/music?name=xxx.mp3`           | `system:music:api:delete`          | 删除音乐   | 同时删同名 `.lrc` 并从歌单移除；不存在抛 `IllegalArgumentException`                             |
+| GET    | `/api/file/music/playlist`               | `system:music:api:list`            | —      | 歌单顺序文件名列表                                                                       |
+| PUT    | `/api/file/music/playlist`               | `system:music:api:playlist`        | 保存歌单   | body `{songs:[...]}`，自动规整扩展名/去重/过滤不存在文件                                         |
+| GET    | `/api/file/music/online/search?keyword=` | `system:music:api:online:search`   | —      | 返回 `{enabled, provider, items}`；未配置时 `enabled=false, items=[]`                  |
+| POST   | `/api/file/music/online/download`        | `system:music:api:online:download` | 在线下载音乐 | body `MusicOnlineDownloadReq`：有 `id` 按指定结果下载，只有 `keyword` 走 `searchAndDownload` |
+| GET    | `/api/file/music/stream?name=xxx.mp3`    | `system:music:api:list`            | —      | 试听：`ResponseEntity<Resource>` 返回 `audio/mpeg`，前端按 blob 拉取播放                     |
 
 - 所有写接口都带 `@AuditLog`，满足 `SecurityAuditArchTest`；请求参数只用 `name` / `keyword`，不触发资源归属校验规则。
 - 权限在 `V92__add_music_management_permissions.sql` 中插入并授予管理员角色；旧 `system:file:api:upload` 不再用于音乐接口。
@@ -320,14 +320,12 @@ deploy/
 WSL `/home/bdq/xiaozhi/docker-compose.yml` 已添加只读挂载：
 
 ```yaml
-# server
 volumes:
+# server
   - /home/bdq/xiaozhi/deploy/xiaozhi-server.jar:/app/xiaozhi-server.jar:ro
 # dialogue
-volumes:
   - /home/bdq/xiaozhi/deploy/xiaozhi-dialogue.jar:/app/xiaozhi-dialogue.jar:ro
 # web
-volumes:
   - /home/bdq/xiaozhi/deploy/web:/usr/share/nginx/html:ro
 ```
 
@@ -342,6 +340,7 @@ volumes:
 - 启用在线搜索下载（当前预留未配置）：
   1. 准备一个兼容 NeteaseCloudMusicApi 风格的 HTTP 服务（需要 `/search`、`/song/url/v1`（或 `/song/url`）、`/lyric`）；
   2. 在 WSL `/home/bdq/xiaozhi/.env` 中添加：
+     
      ```
      XIAOZHI_MUSIC_ONLINE_ENABLED=true
      XIAOZHI_MUSIC_ONLINE_BASE_URL=http://<服务地址>:<端口>
@@ -359,14 +358,14 @@ volumes:
 
 ## 7. 测试与验证记录
 
-| 范围 | 结果 |
-|---|---|
-| 后端全量 `mvn -s scripts/maven-settings.xml test` | 通过：common 46、service 194、ai 60、dialogue 173、server 222（2 skipped），共 695；BUILD SUCCESS |
-| 架构守卫 | `LogStyleTest`、`SecurityAuditArchTest`、`ComponentScanCoverageArchTest`、`ModuleBoundaryArchTest`、`MapperXmlArchTest` 全部通过 |
-| 新增音乐单测 | 23 个：`MusicFileServiceTest` 4、`MusicLibraryServiceTest` 5、`OnlineMusicServiceTest` 5、`MusicPlaybackServiceTest` 9 |
-| 前端 | `npm run type-check` 通过；`npm run build-only` 成功；`npm run test:run` 32 个文件 247 个用例全部通过 |
-| 部署冒烟 | 容器健康、Flyway V92、Redis 工具清单、接口 401/200、web 资源加载均正常 |
-| 真机 | 用户实测可以听歌（点播/播放流程正常） |
+| 范围                                            | 结果                                                                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 后端全量 `mvn -s scripts/maven-settings.xml test` | 通过：common 46、service 194、ai 60、dialogue 173、server 222（2 skipped），共 695；BUILD SUCCESS                                    |
+| 架构守卫                                          | `LogStyleTest`、`SecurityAuditArchTest`、`ComponentScanCoverageArchTest`、`ModuleBoundaryArchTest`、`MapperXmlArchTest` 全部通过 |
+| 新增音乐单测                                        | 23 个：`MusicFileServiceTest` 4、`MusicLibraryServiceTest` 5、`OnlineMusicServiceTest` 5、`MusicPlaybackServiceTest` 9        |
+| 前端                                            | `npm run type-check` 通过；`npm run build-only` 成功；`npm run test:run` 32 个文件 247 个用例全部通过                                    |
+| 部署冒烟                                          | 容器健康、Flyway V92、Redis 工具清单、接口 401/200、web 资源加载均正常                                                                        |
+| 真机                                            | 用户实测可以听歌（点播/播放流程正常）                                                                                                      |
 
 ## 8. 已知限制与后续可做
 

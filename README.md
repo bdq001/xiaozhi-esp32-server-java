@@ -59,19 +59,20 @@ Xiaozhi ESP32 Server Java 是基于 [Xiaozhi ESP32](https://github.com/78/xiaozh
 - **RAG 知识库** — 多格式文档解析（PDF / Office / 图片），检索增强生成
 - **长期记忆与记忆图谱** — 记住用户偏好与关键信息，理解人物关系，跨会话记忆
 - **全链路监控** — Token / 时延 / 设备活跃度多维可视化，运维指标对接，设备接入一键自检
+- **音乐播放** — 支持上传mp3格式的音乐文件和播放。
 - **一键部署** — bin 脚本 / Docker Compose，Flyway 自动建表，模型自动下载
 
 ### 技术栈
 
-| 类别 | 技术选型 |
-|------|----------|
-| **后端** | Spring Boot、Spring MVC、MyBatis-Plus、Flyway、WebSocket |
-| **前端** | Vue.js、Ant Design、响应式布局 |
-| **数据层** | MySQL 8.0、Redis 7、Qdrant（向量检索） |
-| **语音识别** | sherpa-onnx SenseVoice（本地）、Vosk（本地）、FunASR、阿里云、阿里云 NLS、腾讯云、讯飞、火山引擎 |
-| **语音合成** | sherpa-onnx（本地）、Edge TTS、阿里云、阿里云 NLS、腾讯云、讯飞、火山引擎、MiniMax |
-| **大语言模型** | OpenAI、智谱 AI、讯飞星火、火山方舟、星辰、Ollama、Dify、Coze |
-| **扩展能力** | MCP 工具协议与接入点、Function Call、RAG 知识库、长期记忆与记忆图谱、声纹识别、音色克隆 |
+| 类别        | 技术选型                                                               |
+| --------- | ------------------------------------------------------------------ |
+| **后端**    | Spring Boot、Spring MVC、MyBatis-Plus、Flyway、WebSocket               |
+| **前端**    | Vue.js、Ant Design、响应式布局                                            |
+| **数据层**   | MySQL 8.0、Redis 7、Qdrant（向量检索）                                     |
+| **语音识别**  | sherpa-onnx SenseVoice（本地）、Vosk（本地）、FunASR、阿里云、阿里云 NLS、腾讯云、讯飞、火山引擎 |
+| **语音合成**  | sherpa-onnx（本地）、Edge TTS、阿里云、阿里云 NLS、腾讯云、讯飞、火山引擎、MiniMax           |
+| **大语言模型** | OpenAI、智谱 AI、讯飞星火、火山方舟、星辰、Ollama、Dify、Coze                         |
+| **扩展能力**  | MCP 工具协议与接入点、Function Call、RAG 知识库、长期记忆与记忆图谱、声纹识别、音色克隆             |
 
 ---
 
@@ -83,9 +84,10 @@ Xiaozhi ESP32 Server Java 是基于 [Xiaozhi ESP32](https://github.com/78/xiaozh
 </div>
 
 > **双进程架构**：两个独立进程共享 MySQL 和 Redis，可分别部署与扩容。
+> 
 > - `xiaozhi-server` :8091 — 管理后台，提供 REST API、用户/设备/角色管理、OTA 升级
 > - `xiaozhi-dialogue` :8092 — 对话服务，处理 WebSocket/MQTT 实时音频流、AI 对话管道
->
+> 
 > `dialogue` 支持横向扩展，新实例自动注册至 `server`，通过设备 OTA 实现负载均衡。
 
 ---
@@ -110,12 +112,13 @@ Xiaozhi ESP32 Server Java 是基于 [Xiaozhi ESP32](https://github.com/78/xiaozh
 ---
 
 <a id="deployment"></a>
+
 ## 部署
 
-| 方式 | 适合 | 前置条件 |
-|------|------|----------|
-| **Docker**（推荐） | 直接用起来 | 只要 Docker |
-| **源码** | 要改代码 | JDK 21、Maven、Node 22、MySQL 8、Redis 7 |
+| 方式             | 适合    | 前置条件                                 |
+| -------------- | ----- | ------------------------------------ |
+| **Docker**（推荐） | 直接用起来 | 只要 Docker                            |
+| **源码**         | 要改代码  | JDK 21、Maven、Node 22、MySQL 8、Redis 7 |
 
 ### Docker
 
@@ -160,16 +163,58 @@ Windows 用 `bin\all.ps1 start`。详见 [CentOS 部署](./docs/CENTOS_DEVELOPME
 
 ### 文档
 
-| 文档 | 内容 |
-|------|------|
-| [Docker 部署](./docs/DOCKER.md) | 一键启动、升级、源码构建 |
-| [配置说明](./docs/CONFIGURATION.md) | 首次配置、环境变量、安全默认值 |
-| [常见问题](./docs/FAQ.md) | 部署与使用中的高频问题 |
-| [CentOS 部署](./docs/CENTOS_DEVELOPMENT.md) | Linux 源码部署，推荐生产环境 |
-| [Windows 部署](./docs/WINDOWS_DEVELOPMENT.md) | Windows 开发与测试 |
-| [固件编译](./docs/FIRMWARE-BUILD.md) | ESP32 固件编译和烧录 |
+| 文档                                          | 内容                |
+| ------------------------------------------- | ----------------- |
+| [Docker 部署](./docs/DOCKER.md)               | 一键启动、升级、源码构建      |
+| [配置说明](./docs/CONFIGURATION.md)             | 首次配置、环境变量、安全默认值   |
+| [常见问题](./docs/FAQ.md)                       | 部署与使用中的高频问题       |
+| [CentOS 部署](./docs/CENTOS_DEVELOPMENT.md)   | Linux 源码部署，推荐生产环境 |
+| [Windows 部署](./docs/WINDOWS_DEVELOPMENT.md) | Windows 开发与测试     |
+| [固件编译](./docs/FIRMWARE-BUILD.md)            | ESP32 固件编译和烧录     |
 
 ---
+
+## 播放音乐
+
+本地 mp3 / wav / ogg-opus → 解码成 16kHz/16bit/单声道 PCM → 按 60ms 切块（有 LRC 按歌词时间轴分段）
+  → Opus 编码（concentus）→ 按 60ms 实时节拍经设备 WebSocket 下发 Opus 帧 → ESP32 固件解码播放，设计和实现文档在docs目录下。
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": false, "actorFontSize": 16, "messageFontSize": 16, "noteFontSize": 15, "actorMargin": 40, "messageMargin": 35}}}%%
+sequenceDiagram
+    autonumber
+    participant ESP as ESP32
+    participant DS as DialogueService
+    participant P as Persona
+    participant T as PlayMusicFunction
+    participant LIB as MusicLibraryService
+    participant ON as OnlineMusicService
+    participant MS as MusicPlaybackService
+    participant PL as ScheduledPlayer
+
+    ESP->>DS: 语音“放首晴天”（listen start + 音频帧）
+    DS->>DS: VAD → STT → handleText()
+    DS->>P: chat(userMessage)
+    P->>P: ChatModel tool_call: play_music("晴天")
+    P->>T: 执行工具
+    T->>LIB: search("晴天")
+    alt 本地命中
+        LIB-->>T: SongInfo
+        T->>MS: requestPlay(session, song, afterAnnouncement=true)
+        T-->>P: returnDirect "好的，为你播放《晴天》"
+    else 本地未命中且在线已配置
+        LIB-->>T: 空
+        T->>MS: requestOnlinePlay(session, "晴天")（后台虚拟线程）
+        T-->>P: returnDirect "本地没有《晴天》，我上网帮你找找"
+        MS->>ON: searchAndDownload("晴天")
+        ON-->>MS: SongInfo（已下载到 uploads/music）
+        MS->>PL: requestPlay(session, song, afterAnnouncement=false)
+    end
+    P->>PL: TTS 确认话术（tag=TurnReplyTag）
+    PL-->>ESP: tts start / sentence_start / Opus帧 / tts stop
+    MS->>PL: play(buildMusicFlux(song), tag=null)（确认话术流还在则进入 fluxQueue 排队）
+    PL-->>ESP: tts start / sentence_start(歌名或歌词) / 每60ms Opus帧
+```
 
 ## 性能测试
 
@@ -183,32 +228,32 @@ Windows 用 `bin\all.ps1 start`。详见 [CentOS 部署](./docs/CENTOS_DEVELOPME
 
 #### 性能指标
 
-| 测试项目 | 成功率 | 平均时延 | 最小值 | 最大值 | 备注 |
-|---------|-------|---------|-------|-------|------|
-| WebSocket连接 | 100% (500/500) | 0.090s | - | - | 建立连接耗时 |
-| Hello握手 | 100% (500/500) | 0.073s | - | - | 握手响应时间 |
-| 唤醒词响应 | 100% (500/500) | 0.333s | - | - | 唤醒词到音频回复 |
-| 语音识别准确率 | 100% (500/500) | - | - | - | 真实音频识别 |
-| 语音识别时延 | - | 0.988s | 0.949s | 1.255s | ASR识别耗时（包含800ms静音） |
-| 服务器处理时延 | - | 0.849s | 0.454s | 3.759s | 服务端处理耗时（LLM+TTS） |
-| 用户感知时延 | - | 1.837s | 1.433s | 4.723s | 说话结束到收到回复 |
+| 测试项目        | 成功率            | 平均时延   | 最小值    | 最大值    | 备注                 |
+| ----------- | -------------- | ------ | ------ | ------ | ------------------ |
+| WebSocket连接 | 100% (500/500) | 0.090s | -      | -      | 建立连接耗时             |
+| Hello握手     | 100% (500/500) | 0.073s | -      | -      | 握手响应时间             |
+| 唤醒词响应       | 100% (500/500) | 0.333s | -      | -      | 唤醒词到音频回复           |
+| 语音识别准确率     | 100% (500/500) | -      | -      | -      | 真实音频识别             |
+| 语音识别时延      | -              | 0.988s | 0.949s | 1.255s | ASR识别耗时（包含800ms静音） |
+| 服务器处理时延     | -              | 0.849s | 0.454s | 3.759s | 服务端处理耗时（LLM+TTS）   |
+| 用户感知时延      | -              | 1.837s | 1.433s | 4.723s | 说话结束到收到回复          |
 
 #### 服务器资源占用
 
-| 资源类型 | 空闲时 | 峰值 | 说明 |
-|---------|-------|------|------|
-| CPU使用率 | 0% | 80% | 8核CPU占用率 |
-| 内存占用 | 1.8G | 1.96G | JVM堆内存稳定 |
-| 网络带宽(上行) | 0 | 2200KB/s | 客户端音频上传 |
-| 网络带宽(下行) | 0 | 3300KB/s | 服务端音频下发 |
-| WebSocket连接数 | 0 | 100 | 并发活跃连接数 |
+| 资源类型         | 空闲时  | 峰值       | 说明       |
+| ------------ | ---- | -------- | -------- |
+| CPU使用率       | 0%   | 80%      | 8核CPU占用率 |
+| 内存占用         | 1.8G | 1.96G    | JVM堆内存稳定 |
+| 网络带宽(上行)     | 0    | 2200KB/s | 客户端音频上传  |
+| 网络带宽(下行)     | 0    | 3300KB/s | 服务端音频下发  |
+| WebSocket连接数 | 0    | 100      | 并发活跃连接数  |
 
 #### 音频传输质量
 
-| 指标 | 数值 | 说明 |
-|-----|------|------|
-| 音频帧平均间隔 | 58.07ms | 音频帧发送间隔 |
-| 帧延迟率 | 8.47% (4226/49918) | >65ms |
+| 指标      | 数值                 | 说明      |
+| ------- | ------------------ | ------- |
+| 音频帧平均间隔 | 58.07ms            | 音频帧发送间隔 |
+| 帧延迟率    | 8.47% (4226/49918) | >65ms   |
 
 ### 测试结果可视化
 
