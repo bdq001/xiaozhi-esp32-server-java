@@ -33,6 +33,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "com.xiaozhi.device",
         "com.xiaozhi.mcptoolexclude",
         "com.xiaozhi.message",
+        "com.xiaozhi.music",
         "com.xiaozhi.monitoring",
         "com.xiaozhi.role",
         "com.xiaozhi.summary",

@@ -45,6 +45,14 @@ export default {
     systemGlobalTools: '/mcpTool/system-global',
   },
   upload: '/file/upload',
+  music: {
+    root: '/file/music',
+    lyric: '/file/music/lyric',
+    playlist: '/file/music/playlist',
+    onlineSearch: '/file/music/online/search',
+    onlineDownload: '/file/music/online/download',
+    stream: '/file/music/stream',
+  },
   memory: {
     summary: '/memory/summary',
   },

@@ -124,6 +124,30 @@ xiaozhi:
       num-threads: 1
       # 排队等待上限（毫秒），超时即放弃该句。慢机器上 RTF 高、排队更久，可上调；再长用户也等不住
       wait-timeout-ms: 8000
+  music:
+    # 全进程同时解码歌曲数上限
+    max-concurrent-decode: ${XIAOZHI_MUSIC_MAX_CONCURRENT_DECODE:2}
+    # 单首解码后 PCM 字节上限（16kHz/16bit/单声道约 32 字节每毫秒）
+    max-decoded-bytes: ${XIAOZHI_MUSIC_MAX_DECODED_BYTES:41943040}
+    # 等确认话术 TTS 进入播放器的最长时间（毫秒）
+    announce-wait-ms: ${XIAOZHI_MUSIC_ANNOUNCE_WAIT_MS:2000}
+    lyric-line-max-chars: 80
+    list-max-songs: 30
+    auto-next: true
+    loop: false
+    preload-next: true
+    decode-cache-size: 2
+    online:
+      # 在线搜索下载默认关闭；填入 base-url 并把 enabled 置 true 后生效（适配 NeteaseCloudMusicApi 风格接口）
+      enabled: ${XIAOZHI_MUSIC_ONLINE_ENABLED:false}
+      provider: ${XIAOZHI_MUSIC_ONLINE_PROVIDER:netease}
+      base-url: ${XIAOZHI_MUSIC_ONLINE_BASE_URL:}
+      cookie: ${XIAOZHI_MUSIC_ONLINE_COOKIE:}
+      timeout-ms: 15000
+      download-timeout-ms: 120000
+      resolve-timeout-ms: 45000
+      max-size-bytes: 52428800
+      search-limit: 5
   operation-log:
     retention-days: 180    # 操作日志保留天数，超期由定时任务清理
   vad:

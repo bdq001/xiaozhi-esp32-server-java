@@ -23,6 +23,7 @@ import com.xiaozhi.dialogue.event.AbortReason;
 import com.xiaozhi.dialogue.event.ChatAbortedEvent;
 import com.xiaozhi.dialogue.event.SpeechRecognizedEvent;
 import com.xiaozhi.dialogue.llm.factory.PersonaFactory;
+import com.xiaozhi.dialogue.music.MusicPlaybackService;
 import com.xiaozhi.dialogue.playback.Player;
 import com.xiaozhi.dialogue.runtime.FaultNotifier;
 import com.xiaozhi.dialogue.runtime.GoodbyeMessageSupplier;
@@ -76,6 +77,8 @@ public class DialogueService {
     private MessageSender messageService;
     @Resource
     private VadService vadService;
+    @Resource
+    private MusicPlaybackService musicPlaybackService;
     @Resource
     private AecService aecService;
     @Resource
@@ -230,6 +233,11 @@ public class DialogueService {
     /** ASR 首次识别出文本时暂停当前播放，真打断还是误打断由终稿决定 */
     private void onSttPartialText(ChatSession session, String partialText, AtomicBoolean bargeIn) {
         if (!StringUtils.hasText(partialText)) {
+            return;
+        }
+        // 音乐播放中不因中间文本暂停：歌声回声或用户插话都等终稿裁决，避免音乐被误暂停
+        if (musicPlaybackService != null && musicPlaybackService.isMusicPlaying(session.getSessionId())) {
+            bargeIn.set(true);
             return;
         }
         Player player = session.getPlayer();
@@ -468,13 +476,19 @@ public class DialogueService {
         }
     }
 
-    /** 释放空转/失败轮状态回 IDLE，避免会话卡死在 THINKING 导致空闲检查永久跳过 */
-    private static void releaseDiscardedTurn(ChatSession session, Sinks.Many<byte[]> turnSink) {
+    /** 释放空转/失败轮状态回 IDLE，避免会话卡死在 THINKING 导致空闲检查永久跳过；音乐播放中保持 SPEAKING */
+    private void releaseDiscardedTurn(ChatSession session, Sinks.Many<byte[]> turnSink) {
         if (session.getAudioSinks() != turnSink) {
             return;
         }
         if (!session.transitionIf(DeviceState.LISTENING, DeviceState.IDLE)) {
             session.transitionIf(DeviceState.THINKING, DeviceState.IDLE);
+        }
+        if (musicPlaybackService != null && musicPlaybackService.isMusicPlaying(session.getSessionId())) {
+            Player player = session.getPlayer();
+            if (player != null && player.hasContent()) {
+                session.transitionTo(DeviceState.SPEAKING);
+            }
         }
     }
 

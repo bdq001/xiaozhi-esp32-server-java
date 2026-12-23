@@ -163,6 +163,18 @@ const routes: RouteRecordRaw[] = [
           permission: 'system:config',
         },
       },
+      // 音乐管理
+      {
+        path: childPath(ROUTES.MUSIC),
+        name: 'music',
+        component: () => import('../views/MusicView.vue'),
+        meta: {
+          title: 'router.title.music',
+          icon: 'AudioOutlined',
+          requiresAuth: true,
+          permission: 'system:music',
+        },
+      },
       // Web 聊天
       {
         path: childPath(ROUTES.CHAT),

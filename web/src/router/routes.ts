@@ -19,6 +19,7 @@ export const ROUTES = {
   CONFIG_TTS: '/config/tts',
   CONFIG_OSS: '/config/oss',
   CHAT: '/chat',
+  MUSIC: '/music',
   AUTH_ROLE: '/auth-role',
   SETTING_ACCOUNT: '/setting/account',
   ERROR_403: '/403',

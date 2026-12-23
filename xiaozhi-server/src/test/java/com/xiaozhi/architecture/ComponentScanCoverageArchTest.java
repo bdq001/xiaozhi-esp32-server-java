@@ -41,7 +41,6 @@ class ComponentScanCoverageArchTest {
             "com.xiaozhi.agent",
             "com.xiaozhi.authrole",
             "com.xiaozhi.authrolepermission",
-            "com.xiaozhi.music",
             "com.xiaozhi.operationlog",
             "com.xiaozhi.permission",
             "com.xiaozhi.security",

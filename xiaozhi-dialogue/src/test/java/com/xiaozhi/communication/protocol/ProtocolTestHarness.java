@@ -33,6 +33,7 @@ import com.xiaozhi.dialogue.llm.factory.PersonaFactory;
 import com.xiaozhi.dialogue.llm.handler.PersonaCleanup;
 import com.xiaozhi.dialogue.llm.tool.device.IotService;
 import com.xiaozhi.dialogue.llm.tool.mcp.device.DeviceMcpService;
+import com.xiaozhi.dialogue.music.MusicPlaybackService;
 import com.xiaozhi.dialogue.playback.OpusRecorder;
 import com.xiaozhi.dialogue.playback.Player;
 import com.xiaozhi.dialogue.playback.ScheduledPlayer;
@@ -144,6 +145,7 @@ class ProtocolTestHarness {
     private final ScriptedVadService vadService = new ScriptedVadService();
     private final RecordingAecService aecService = new RecordingAecService();
     private final ScriptedSttService sttService = new ScriptedSttService();
+    private final MusicPlaybackService musicPlaybackService = mock(MusicPlaybackService.class);
     private final RecordingDeviceWriter deviceWriter = new RecordingDeviceWriter();
 
     private final DeviceService deviceService = mock(DeviceService.class);
@@ -186,6 +188,7 @@ class ProtocolTestHarness {
                 "messageService", messageSender,
                 "vadService", vadService,
                 "aecService", aecService,
+                "musicPlaybackService", musicPlaybackService,
                 "sessionManager", sessionManager,
                 "intentService", intentService,
                 "addresseeClassifier", addresseeClassifier,

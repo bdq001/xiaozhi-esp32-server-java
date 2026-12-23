@@ -1,74 +1,103 @@
 package com.xiaozhi.dialogue.llm.tool.function;
 
-import com.xiaozhi.communication.common.ChatSession;
+import com.xiaozhi.ai.llm.tool.ToolCallStringResultConverter;
+import com.xiaozhi.ai.llm.tool.XiaozhiToolMetadata;
 import com.xiaozhi.ai.tool.ToolsGlobalRegistry;
 import com.xiaozhi.ai.tool.session.ToolSession;
-import com.xiaozhi.ai.llm.tool.ToolCallStringResultConverter;
-import com.xiaozhi.communication.message.MessageSender;
-import com.xiaozhi.dialogue.llm.tool.media.MusicPlayer;
-
+import com.xiaozhi.common.model.music.SongInfo;
+import com.xiaozhi.communication.common.ChatSession;
+import com.xiaozhi.communication.common.SessionManager;
+import com.xiaozhi.dialogue.llm.tool.ToolContextSessions;
+import com.xiaozhi.dialogue.music.MusicPlaybackService;
+import com.xiaozhi.music.online.OnlineMusicService;
+import com.xiaozhi.music.service.MusicLibraryService;
+import jakarta.annotation.Resource;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
-import org.springframework.ai.tool.metadata.ToolMetadata;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
 
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
-//@Component
+/**
+ * 语音点播：本地曲库优先，未命中且在线源可用时转后台在线搜索下载。
+ * returnDirect=true，返回的话术直接由 TTS 播报。
+ */
+@Component
 public class PlayMusicFunction implements ToolsGlobalRegistry.GlobalFunction {
+
     private static final String TOOL_NAME = "play_music";
-    // 使用虚拟线程执行器处理定时任务
-    private static final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(
-            Runtime.getRuntime().availableProcessors(),
-            Thread.ofVirtual().name("music-scheduler-", 0).factory());
-    @Autowired
-    private MessageSender messageService;
+    private static final int MAX_KEYWORD_LENGTH = 50;
 
-    ToolCallback toolCallback = FunctionToolCallback
-            .builder(TOOL_NAME, (Map<String, String> params, ToolContext toolContext) -> {
-                ChatSession chatSession = (ChatSession)toolContext.getContext().get(ToolSession.CONTEXT_SESSION_ID);
-                String songName = params.get("songName");
-                try{
-                    if (songName == null || songName.isEmpty()) {
-                        return "音乐播放失败";
-                    }else{
-                        scheduler.schedule(() -> {
-                            // 必须异步处理，也就是先返回一个回应用户的字符串，再开始播放。
-                            new MusicPlayer(chatSession,songName, null).play();
-                        },60, TimeUnit.MILLISECONDS);
+    @Resource
+    private SessionManager sessionManager;
 
-                        return "尝试播放歌曲《"+songName+"》";
-                    }
-                }catch (Exception e){
-                    log.error("播放音乐失败: {}", songName, e);
-                    return "音乐播放失败";
-                }
-            })
-            .toolMetadata(ToolMetadata.builder().returnDirect(true).build())
-            .description("音乐播放助手,需要用户提供歌曲的名称")
+    @Resource
+    private MusicLibraryService musicLibraryService;
+
+    @Resource
+    private OnlineMusicService onlineMusicService;
+
+    @Resource
+    private MusicPlaybackService musicPlaybackService;
+
+    private final ToolCallback toolCallback = FunctionToolCallback
+            .builder(TOOL_NAME, (Map<String, String> params, ToolContext toolContext) -> play(params, toolContext))
+            .toolMetadata(new XiaozhiToolMetadata(true))
+            .description("当用户想听歌、点播歌曲、放点音乐时调用。用户说了具体歌名或歌手，就传用户原话里的关键词；"
+                    + "用户只说“放首歌/随便放一首/来点音乐”时 songName 传空字符串。")
             .inputSchema("""
-                        {
-                            "type": "object",
-                            "properties": {
-                                "songName": {
-                                    "type": "string",
-                                    "description": "要播放的歌曲名称"
-                                }
-                            },
-                            "required": ["songName"]
+                    {
+                      "type": "object",
+                      "properties": {
+                        "songName": {
+                          "type": "string",
+                          "description": "要播放的歌名或歌手关键词；用户没指定具体歌曲时传空字符串"
                         }
+                      }
+                    }
                     """)
             .inputType(Map.class)
             .toolCallResultConverter(ToolCallStringResultConverter.INSTANCE)
             .build();
+
+    private String play(Map<String, String> params, ToolContext toolContext) {
+        ChatSession session = ToolContextSessions.sessionOf(sessionManager, toolContext);
+        if (session == null || !session.isAudioChannelOpen()) {
+            return "当前会话不可用，播放不了音乐";
+        }
+        String keyword = params == null ? null : params.get("songName");
+        keyword = keyword == null ? "" : keyword.trim();
+        if (keyword.length() > MAX_KEYWORD_LENGTH) {
+            keyword = keyword.substring(0, MAX_KEYWORD_LENGTH);
+        }
+        if (keyword.isEmpty()) {
+            List<String> queue = musicLibraryService.defaultQueue();
+            if (queue.isEmpty()) {
+                return "曲库还是空的，先让管理员上传几首歌吧";
+            }
+            String pick = queue.get(ThreadLocalRandom.current().nextInt(queue.size()));
+            SongInfo song = musicLibraryService.findByFileName(pick);
+            if (song == null) {
+                return "曲库里没有找到可播放的歌曲";
+            }
+            musicPlaybackService.requestPlay(session, song, true);
+            return "好的，为你播放《" + song.title() + "》";
+        }
+        List<SongInfo> matches = musicLibraryService.search(keyword);
+        if (!matches.isEmpty()) {
+            SongInfo song = matches.get(0);
+            musicPlaybackService.requestPlay(session, song, true);
+            return "好的，为你播放《" + song.title() + "》";
+        }
+        if (onlineMusicService.isAvailable()) {
+            musicPlaybackService.requestOnlinePlay(session, keyword);
+            return "本地没有《" + keyword + "》，我上网帮你找一下";
+        }
+        return "曲库里没有找到《" + keyword + "》哦";
+    }
 
     @Override
     public ToolCallback getFunctionCallTool(ToolSession toolSession) {
